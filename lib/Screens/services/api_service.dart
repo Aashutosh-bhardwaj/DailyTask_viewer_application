@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = "http://10.40.120.80:8000";
+  static const String baseUrl =
+      "https://task-viewer-api.onrender.com";
 
   // SIGNUP API
   static Future<Map<String, dynamic>> signup(
