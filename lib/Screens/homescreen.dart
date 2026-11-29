@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../models/task.dart';
 import 'add_task_screen.dart';
 import 'services/api_service.dart';
+import 'services/auth_storage.dart';
+import 'loginscreen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String token;
@@ -56,7 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Loading error: $e")),
+        SnackBar(
+          content: Text("Loading error: $e"),
+        ),
       );
     }
   }
@@ -87,6 +91,23 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // LOGOUT FUNCTION
+  Future<void> logout() async {
+    // Remove saved token
+    await AuthStorage.removeToken();
+
+    if (!mounted) return;
+
+    // Navigate to Login Screen
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const LoginScreen(),
+      ),
+          (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -94,6 +115,33 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text("Tash Viewer"),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
+
+        // THREE DOT MENU
+        leading: PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert),
+          onSelected: (value) {
+            if (value == 'logout') {
+              logout();
+            }
+          },
+          itemBuilder: (context) => [
+            const PopupMenuItem<String>(
+              value: 'logout',
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.logout,
+                    color: Colors.red,
+                  ),
+                  SizedBox(width: 10),
+                  Text("Logout"),
+                ],
+              ),
+            ),
+          ],
+        ),
+
+        // REFRESH BUTTON
         actions: [
           IconButton(
             onPressed: loadTasks,
@@ -102,6 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
 
+      // BODY
       body: isLoading
           ? const Center(
         child: CircularProgressIndicator(),
@@ -118,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             SizedBox(height: 20),
             Text(
-              "Welcome to Tash Viewer!",
+              "Welcome to Task Viewer!",
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
@@ -158,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
 
+      // ADD TASK BUTTON
       floatingActionButton: FloatingActionButton(
         onPressed: openAddTask,
         backgroundColor: const Color(0xFF2878F0),

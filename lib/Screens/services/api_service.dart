@@ -3,35 +3,31 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = "http://10.0.2.2:8000";
+  static const String baseUrl = "http://10.40.120.80:8000";
 
   // SIGNUP API
   static Future<Map<String, dynamic>> signup(
       String email, String password) async {
-    try {
-      final response = await http.post(
-        Uri.parse("$baseUrl/signup"),
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-        },
-        body: jsonEncode({
-          "email": email.trim(),
-          "password": password,
-        }),
-      );
 
-      final data = jsonDecode(response.body);
+    final response = await http.post(
+      Uri.parse("$baseUrl/signup"),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "email": email.trim(),
+        "password": password,
+      }),
+    );
 
-      if (response.statusCode == 200) {
-        return Map<String, dynamic>.from(data);
-      }
+    final data = jsonDecode(response.body);
 
-      throw Exception(data["detail"] ?? "Signup failed");
-    } catch (e) {
-      print("SIGNUP ERROR: $e");
-      rethrow;
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(data);
     }
+
+    throw Exception(data["detail"] ?? "Signup failed");
   }
 
   // LOGIN API

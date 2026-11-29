@@ -1,8 +1,10 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:pharmafly/Screens/loginscreen.dart';
+
 import 'loginscreen.dart';
+import 'homescreen.dart';
+import 'services/auth_storage.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -19,9 +21,28 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
 
-    timer = Timer(const Duration(seconds: 3), () {
+    timer = Timer(
+      const Duration(seconds: 3),
+      checkLogin,
+    );
+  }
 
-      if (!mounted) return;
+  Future<void> checkLogin() async {
+
+    final token = await AuthStorage.getToken();
+
+    if (!mounted) return;
+
+    if (token != null && token.isNotEmpty) {
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => HomeScreen(token: token),
+        ),
+      );
+
+    } else {
 
       Navigator.pushReplacement(
         context,
@@ -30,7 +51,7 @@ class _SplashScreenState extends State<SplashScreen> {
         ),
       );
 
-    });
+    }
   }
 
   @override
@@ -69,9 +90,9 @@ class _SplashScreenState extends State<SplashScreen> {
 
             const SizedBox(height: 25),
 
-            // APP NAME
+        //app name
             const Text(
-              "Tash Viewer",
+              "Task Viewer",
               style: TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.bold,

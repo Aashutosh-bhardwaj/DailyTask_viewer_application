@@ -1,7 +1,6 @@
 
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:pharmafly/Screens/services/api_service.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -11,7 +10,6 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
@@ -25,86 +23,95 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
+  // SIGNUP FUNCTION
   Future<void> registerUser() async {
-
     String email = emailController.text.trim();
     String password = passwordController.text;
 
+    // CHECK EMPTY FIELDS
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Enter Gmail and Password")),
+        const SnackBar(
+          content: Text("Enter Gmail and Password"),
+        ),
       );
       return;
     }
 
+    // CHECK GMAIL
     if (!email.endsWith("@gmail.com")) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Enter a valid Gmail address")),
+        const SnackBar(
+          content: Text("Enter a valid Gmail address"),
+        ),
       );
       return;
     }
 
+    // CHECK PASSWORD LENGTH
     if (password.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Password must be at least 8 characters")),
+        const SnackBar(
+          content: Text("Password must be at least 8 characters"),
+        ),
       );
       return;
     }
 
-    setState(() => isLoading = true);
+    setState(() {
+      isLoading = true;
+    });
 
     try {
-      final response = await http.post(
-        Uri.parse("http://10.0.2.2:8000/register"),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: jsonEncode({
-          "email": email,
-          "password": password,
-        }),
+      debugPrint("SIGNUP BUTTON CLICKED");
+      debugPrint("Calling Signup API...");
+
+      // CALL API SERVICE
+      final result = await ApiService.signup(
+        email,
+        password,
       );
 
-      final data = jsonDecode(response.body);
+      debugPrint("SIGNUP RESPONSE: $result");
 
       if (!mounted) return;
 
-      if (response.statusCode == 200) {
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Registration Successful! Please Login."),
-            backgroundColor: Colors.green,
+      // SUCCESS MESSAGE
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Registration Successful! Please Login.",
           ),
-        );
+          backgroundColor: Colors.green,
+        ),
+      );
 
-        Navigator.pop(context, email);
-
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data["detail"] ?? "Registration Failed"),
-          ),
-        );
-      }
+      // RETURN TO LOGIN SCREEN
+      Navigator.pop(context, email);
 
     } catch (e) {
+      debugPrint("SIGNUP ERROR: $e");
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Connection Error: $e")),
+        SnackBar(
+          content: Text("Registration Failed: $e"),
+          backgroundColor: Colors.red,
+        ),
       );
 
     } finally {
       if (mounted) {
-        setState(() => isLoading = false);
+        setState(() {
+          isLoading = false;
+        });
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       backgroundColor: Colors.white,
 
@@ -121,7 +128,6 @@ class _SignupScreenState extends State<SignupScreen> {
 
           child: Column(
             children: [
-
               const Icon(
                 Icons.person_add_alt_1,
                 size: 75,
@@ -141,19 +147,25 @@ class _SignupScreenState extends State<SignupScreen> {
               const SizedBox(height: 10),
 
               const Text(
-                "Create your Tash Viewer account",
-                style: TextStyle(color: Colors.grey),
+                "Create your Task Viewer account",
+                style: TextStyle(
+                  color: Colors.grey,
+                ),
               ),
 
               const SizedBox(height: 35),
 
-              // Gmail Field
+              // EMAIL FIELD
               TextField(
                 controller: emailController,
                 keyboardType: TextInputType.emailAddress,
+
                 decoration: InputDecoration(
                   hintText: "Enter your Gmail",
-                  prefixIcon: const Icon(Icons.email_outlined),
+                  prefixIcon: const Icon(
+                    Icons.email_outlined,
+                  ),
+
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -162,13 +174,17 @@ class _SignupScreenState extends State<SignupScreen> {
 
               const SizedBox(height: 20),
 
-              // Password Field
+              // PASSWORD FIELD
               TextField(
                 controller: passwordController,
                 obscureText: !isPasswordVisible,
+
                 decoration: InputDecoration(
                   hintText: "Create Password",
-                  prefixIcon: const Icon(Icons.lock_outline),
+
+                  prefixIcon: const Icon(
+                    Icons.lock_outline,
+                  ),
 
                   suffixIcon: IconButton(
                     icon: Icon(
@@ -176,9 +192,11 @@ class _SignupScreenState extends State<SignupScreen> {
                           ? Icons.visibility
                           : Icons.visibility_off,
                     ),
+
                     onPressed: () {
                       setState(() {
-                        isPasswordVisible = !isPasswordVisible;
+                        isPasswordVisible =
+                        !isPasswordVisible;
                       });
                     },
                   ),
@@ -191,7 +209,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
               const SizedBox(height: 30),
 
-              // Register Button
+              // CREATE ACCOUNT BUTTON
               SizedBox(
                 width: double.infinity,
                 height: 55,
@@ -202,6 +220,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue,
                     foregroundColor: Colors.white,
+
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -220,7 +239,6 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ),
-
             ],
           ),
         ),

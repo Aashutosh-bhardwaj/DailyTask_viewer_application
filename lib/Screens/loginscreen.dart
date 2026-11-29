@@ -1,10 +1,12 @@
 
 import 'package:flutter/material.dart';
+
 import 'package:pharmafly/Screens/services/api_service.dart';
+import 'package:pharmafly/Screens/services/auth_storage.dart';
 import 'package:pharmafly/Screens/signup.dart';
 
-import 'signupscreen.dart';
 import 'homescreen.dart';
+import 'signupscreen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,14 +16,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
   bool isPasswordVisible = false;
   bool isLoading = false;
-
-  get child => null;
 
   @override
   void dispose() {
@@ -32,7 +31,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // LOGIN FUNCTION
   Future<void> loginUser() async {
-
     String email = emailController.text.trim();
     String password = passwordController.text;
 
@@ -50,15 +48,15 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-
-      final result = await ApiService.login(
-        email,
-        password,
-      );
+      final result = await ApiService.login(email, password);
 
       if (!mounted) return;
 
       String token = result['access_token'];
+
+      await AuthStorage.saveToken(token);
+
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -73,20 +71,16 @@ class _LoginScreenState extends State<LoginScreen> {
           builder: (context) => HomeScreen(token: token),
         ),
       );
-
     } catch (e) {
-
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text("Login Failed: $e"),
           backgroundColor: Colors.red,
         ),
       );
-
     } finally {
-
       if (mounted) {
         setState(() {
           isLoading = false;
@@ -95,29 +89,33 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-
   // OPEN SIGNUP SCREEN
   Future<void> openSignup() async {
+    debugPrint("SIGNUP BUTTON CLICKED");
 
-    final result = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const SignupScreen(),
-      ),
-    );
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const SignupScreen(),
+        ),
+      );
+    } catch (e) {
+      debugPrint("SIGNUP NAVIGATION ERROR: $e");
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result != null) {
-      emailController.text = result;
-      passwordController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Signup Error: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       backgroundColor: Colors.white,
 
@@ -127,7 +125,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
           child: Column(
             children: [
-
               const Icon(
                 Icons.visibility,
                 size: 80,
@@ -137,7 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 20),
 
               const Text(
-                "Tash Viewer",
+                "Task Viewer",
                 style: TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.bold,
@@ -148,23 +145,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
               const Text(
                 "Welcome Back! Login to Continue",
-                style: TextStyle(
-                  color: Colors.grey,
-                ),
+                style: TextStyle(color: Colors.grey),
               ),
 
               const SizedBox(height: 35),
 
               // EMAIL FIELD
-
               TextField(
                 controller: emailController,
                 keyboardType: TextInputType.emailAddress,
-
                 decoration: InputDecoration(
                   hintText: "Enter your Gmail",
                   prefixIcon: const Icon(Icons.email),
-
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -174,30 +166,24 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 20),
 
               // PASSWORD FIELD
-
               TextField(
                 controller: passwordController,
                 obscureText: !isPasswordVisible,
-
                 decoration: InputDecoration(
                   hintText: "Enter your Password",
                   prefixIcon: const Icon(Icons.lock),
-
                   suffixIcon: IconButton(
                     icon: Icon(
                       isPasswordVisible
                           ? Icons.visibility
                           : Icons.visibility_off,
                     ),
-
                     onPressed: () {
                       setState(() {
-                        isPasswordVisible =
-                        !isPasswordVisible;
+                        isPasswordVisible = !isPasswordVisible;
                       });
                     },
                   ),
-
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -207,30 +193,22 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 30),
 
               // LOGIN BUTTON
-
               SizedBox(
                 width: double.infinity,
                 height: 55,
-
                 child: ElevatedButton(
-
                   onPressed: isLoading ? null : loginUser,
-
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue,
                     foregroundColor: Colors.white,
-
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-
                   child: isLoading
-
                       ? const CircularProgressIndicator(
                     color: Colors.white,
                   )
-
                       : const Text(
                     "LOGIN",
                     style: TextStyle(
@@ -244,67 +222,14 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 20),
 
               // SIGNUP BUTTON
-
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-
                 children: [
+                  const Text("Don't have an account?"),
 
-                  const Text(
-                    "Don't have an account?",
-                  ),
-
-          ElevatedButton(
-            onPressed: () async {
-
-              print("SIGNUP BUTTON CLICKED");
-
-              String email = emailController.text.trim();
-              String password = passwordController.text.trim();
-
-              // Empty field validation
-              if (email.isEmpty || password.isEmpty) {
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Please enter email and password")),
-                );
-
-                return;
-              }
-
-              // Password validation
-              if (password.length < 8) {
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Password must be at least 8 characters")),
-                );
-
-                return;
-              }
-
-              try {
-
-                final result = await ApiService.signup(
-                  email,
-                  password,
-                );
-
-                print("SIGNUP SUCCESS: $result");
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Signup Successful")),
-                );
-
-              } catch (e) {
-
-                print("SIGNUP FAILED: $e");
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString())),
-                );
-              }
-            },
-            child: const Text(
+                  TextButton(
+                    onPressed: isLoading ? null : openSignup,
+                    child: const Text(
                       "Sign Up",
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
@@ -312,10 +237,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-
                 ],
               ),
-
             ],
           ),
         ),
