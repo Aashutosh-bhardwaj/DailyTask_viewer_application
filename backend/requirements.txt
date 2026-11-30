@@ -1,5 +1,4 @@
 
-
 fastapi
 uvicorn
 mysql-connector-python
@@ -8,3 +7,4 @@ pydantic
 python-jose[cryptography]
 pwdlib[argon2]
 email-validator
+requests
