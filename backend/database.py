@@ -8,21 +8,28 @@ load_dotenv()
 
 
 def get_db_connection():
-
     try:
-        connection = mysql.connector.connect(
-            host=os.getenv("DB_HOST", "localhost"),
-            user=os.getenv("DB_USER", "root"),
-            password=os.getenv("DB_PASSWORD", "Your Database Password"),
-            database=os.getenv("DB_NAME", "tash_viewer_db"),
-            port=int(os.getenv("DB_PORT", "your Database port"))
-        )
+        config = {
+            "host": os.environ["DB_HOST"],
+            "user": os.environ["DB_USER"],
+            "password": os.environ["DB_PASSWORD"],
+            "database": os.environ["DB_NAME"],
+            "port": int(os.getenv("DB_PORT", "4000"))
+        }
+
+        ssl_ca = os.getenv("DB_SSL_CA")
+
+        if ssl_ca:
+            config["ssl_ca"] = ssl_ca
+            config["ssl_verify_cert"] = True
+
+        connection = mysql.connector.connect(**config)
 
         if connection.is_connected():
-            print("MySQL Database Connected Successfully!")
+            print("Database Connected Successfully!")
 
         return connection
 
-    except Error as e:
-        print("MySQL Connection Failed:", e)
+    except (Error, KeyError, ValueError) as e:
+        print("Database Connection Failed:", e)
         raise
