@@ -17,34 +17,7 @@ migrate_working_dir/
 *.ipr
 *.iws
 .idea/
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-__pycache__/
-*.pyc
-users.db
-venv/
-.venv/
-# Environment and secrets
-.env
-.env.*
-!.env.example
 
-# SSL certificates and private keys
-*.pem
-*.key
-
-# Python files
-__pycache__/
-*.pyc
-venv/
-.venv/
-
-# Flutter files
-build/
-.dart_tool/
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
 # is commented out by default.
