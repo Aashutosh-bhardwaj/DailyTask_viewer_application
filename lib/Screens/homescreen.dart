@@ -112,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Tash Viewer"),
+        title: const Text("Task Viewer"),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
 
