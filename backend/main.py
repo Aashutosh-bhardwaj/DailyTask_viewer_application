@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
@@ -13,8 +13,11 @@ from dotenv import load_dotenv
 import os
 
 from database import get_db_connection
+from email_service_api import send_task_email
 
 load_dotenv()
+
+
 
 app = FastAPI(
     title="Tash Viewer API",
@@ -22,7 +25,8 @@ app = FastAPI(
     version="2.0.0"
 )
 
-# CORS
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -31,20 +35,21 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-# Password hashing
+
+
 password_hash = PasswordHash.recommended()
 
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 
 if not SECRET_KEY:
-    raise RuntimeError("JWT_SECRET_KEY missing in .env")
+    raise RuntimeError("JWT_SECRET_KEY missing in environment variables")
 
 ALGORITHM = "HS256"
 
 security = HTTPBearer()
 
 
-# ---------------- REQUEST MODELS ----------------
+
 
 class SignupRequest(BaseModel):
     email: EmailStr
@@ -63,7 +68,7 @@ class TaskCreate(BaseModel):
     priority: str = "Medium"
 
 
-# ---------------- JWT TOKEN ----------------
+
 
 def create_access_token(user_id: int):
 
@@ -81,7 +86,7 @@ def create_access_token(user_id: int):
     )
 
 
-# ---------------- AUTHENTICATION ----------------
+
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security)
@@ -129,12 +134,14 @@ def get_current_user(
         return user
 
     except JWTError:
+
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired token"
         )
 
     except ValueError:
+
         raise HTTPException(
             status_code=401,
             detail="Invalid user ID in token"
@@ -149,7 +156,7 @@ def get_current_user(
             connection.close()
 
 
-# ---------------- HOME API ----------------
+
 
 @app.get("/")
 def home():
@@ -159,7 +166,7 @@ def home():
     }
 
 
-# ---------------- DATABASE TEST ----------------
+
 
 @app.get("/test-db")
 def test_database():
@@ -199,7 +206,8 @@ def test_database():
             connection.close()
 
 
-# ---------------- SIGNUP API ----------------
+
+
 
 @app.post("/signup")
 def signup(user: SignupRequest):
@@ -230,13 +238,11 @@ def signup(user: SignupRequest):
                 detail="Email already registered"
             )
 
-        insert_query = """
+        cursor.execute(
+            """
             INSERT INTO users (email, password_hash)
             VALUES (%s, %s)
-        """
-
-        cursor.execute(
-            insert_query,
+            """,
             (email, password_hash_value)
         )
 
@@ -252,11 +258,14 @@ def signup(user: SignupRequest):
 
     except Exception as error:
 
+        if connection:
+            connection.rollback()
+
         print("SIGNUP ERROR:", repr(error))
 
         raise HTTPException(
             status_code=500,
-            detail="Signup failed. Check backend terminal."
+            detail="Signup failed. Check backend logs."
         )
 
     finally:
@@ -268,7 +277,7 @@ def signup(user: SignupRequest):
             connection.close()
 
 
-# ---------------- LOGIN API ----------------
+
 
 @app.post("/login")
 def login(user: LoginRequest):
@@ -283,13 +292,14 @@ def login(user: LoginRequest):
         connection = get_db_connection()
         cursor = connection.cursor(dictionary=True)
 
-        query = """
+        cursor.execute(
+            """
             SELECT id, email, password_hash
             FROM users
             WHERE email = %s
-        """
-
-        cursor.execute(query, (email,))
+            """,
+            (email,)
+        )
 
         existing_user = cursor.fetchone()
 
@@ -329,7 +339,7 @@ def login(user: LoginRequest):
 
         raise HTTPException(
             status_code=500,
-            detail="Login failed. Check backend terminal."
+            detail="Login failed. Check backend logs."
         )
 
     finally:
@@ -341,16 +351,12 @@ def login(user: LoginRequest):
             connection.close()
 
 
-# ==================================================
-#                  TASK MANAGEMENT
-# ==================================================
 
-
-# ---------------- ADD TASK API ----------------
 
 @app.post("/tasks")
 def add_task(
     task: TaskCreate,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user)
 ):
 
@@ -359,13 +365,18 @@ def add_task(
 
     try:
 
-        if not task.title.strip():
+        clean_title = task.title.strip()
+        clean_description = task.description.strip()
+
+        if not clean_title:
+
             raise HTTPException(
                 status_code=400,
                 detail="Task title cannot be empty"
             )
 
         if task.priority not in ["Low", "Medium", "High"]:
+
             raise HTTPException(
                 status_code=400,
                 detail="Invalid priority"
@@ -374,28 +385,40 @@ def add_task(
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        query = """
+        cursor.execute(
+            """
             INSERT INTO tasks
             (user_id, title, description, due_date, priority)
             VALUES (%s, %s, %s, %s, %s)
-        """
-
-        values = (
-            current_user["id"],
-            task.title.strip(),
-            task.description.strip(),
-            task.due_date,
-            task.priority
+            """,
+            (
+                current_user["id"],
+                clean_title,
+                clean_description,
+                task.due_date,
+                task.priority
+            )
         )
-
-        cursor.execute(query, values)
 
         connection.commit()
 
+        task_id = cursor.lastrowid
+
+        # SEND EMAIL AFTER DATABASE COMMIT
+
+        background_tasks.add_task(
+            send_task_email,
+            current_user["email"],
+            clean_title,
+            clean_description,
+            str(task.due_date),
+            task.priority
+        )
+
         return {
-            "message": "Task saved successfully",
-            "task_id": cursor.lastrowid,
-            "title": task.title,
+            "message": "Task saved successfully. Email notification queued.",
+            "task_id": task_id,
+            "title": clean_title,
             "user_id": current_user["id"]
         }
 
@@ -423,7 +446,7 @@ def add_task(
             connection.close()
 
 
-# ---------------- GET ALL TASKS API ----------------
+
 
 @app.get("/tasks")
 def get_tasks(
@@ -438,7 +461,8 @@ def get_tasks(
         connection = get_db_connection()
         cursor = connection.cursor(dictionary=True)
 
-        query = """
+        cursor.execute(
+            """
             SELECT
                 id,
                 title,
@@ -450,10 +474,7 @@ def get_tasks(
             FROM tasks
             WHERE user_id = %s
             ORDER BY id DESC
-        """
-
-        cursor.execute(
-            query,
+            """,
             (current_user["id"],)
         )
 
