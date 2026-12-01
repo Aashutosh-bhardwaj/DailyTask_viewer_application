@@ -72,3 +72,63 @@ def send_task_email(to_email, title, description, due_date, priority):
 
     except Exception as error:
         print("TASK EMAIL ERROR:", str(error))
+        
+        
+## this is for email remender
+def send_task_reminder(to_email, title, description, due_date, priority):
+
+    api_key = os.getenv("BREVO_API_KEY")
+    sender_email = os.getenv("BREVO_SENDER_EMAIL")
+
+    if not api_key or not sender_email:
+        print("Brevo environment variables are missing.")
+        return False
+
+    payload = {
+        "sender": {
+            "name": "Task Viewer",
+            "email": sender_email
+        },
+        "to": [{"email": to_email}],
+        "subject": f"Reminder: Your task is due tomorrow - {title}",
+        "htmlContent": f"""
+            <h2>Task Viewer - Due Date Reminder</h2>
+            <p>This is a reminder that your task is due tomorrow.</p>
+            <p><b>Task:</b> {html.escape(title)}</p>
+            <p><b>Description:</b> {html.escape(description or "")}</p>
+            <p><b>Due Date:</b> {html.escape(str(due_date))}</p>
+            <p><b>Priority:</b> {html.escape(priority)}</p>
+        """
+    }
+
+    try:
+        data = json.dumps(payload).encode("utf-8")
+
+        request = Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=data,
+            headers={
+                "accept": "application/json",
+                "api-key": api_key,
+                "content-type": "application/json"
+            },
+            method="POST"
+        )
+
+        with urlopen(request, timeout=15) as response:
+            print("REMINDER EMAIL STATUS:", response.status)
+            print("Task reminder email sent successfully!")
+            return response.status == 201
+
+    except HTTPError as error:
+        print("REMINDER EMAIL HTTP ERROR:", error.code)
+        print(error.read().decode("utf-8", errors="replace"))
+        return False
+
+    except URLError as error:
+        print("REMINDER EMAIL CONNECTION ERROR:", error.reason)
+        return False
+
+    except Exception as error:
+        print("REMINDER EMAIL ERROR:", str(error))
+        return False

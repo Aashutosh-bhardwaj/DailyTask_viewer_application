@@ -1,3 +1,9 @@
+import secrets
+from fastapi import Header
+from email_service_api import send_task_reminder
+
+
+
 
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -498,6 +504,108 @@ def get_tasks(
 
     finally:
 
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
+
+## THis code for mail remender send
+@app.post("/send-due-reminders")
+def send_due_reminders(
+    x_reminder_secret: str = Header(...)
+):
+    reminder_secret = os.getenv("REMINDER_SECRET")
+
+    if not reminder_secret:
+        raise HTTPException(
+            status_code=500,
+            detail="Reminder secret is not configured"
+        )
+
+    if not secrets.compare_digest(
+        x_reminder_secret,
+        reminder_secret
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid reminder secret"
+        )
+
+    connection = None
+    cursor = None
+
+    try:
+        connection = get_db_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        tomorrow = date.today() + timedelta(days=1)
+
+        cursor.execute(
+            """
+            SELECT
+                t.id,
+                t.title,
+                t.description,
+                t.due_date,
+                t.priority,
+                u.email
+            FROM tasks t
+            JOIN users u ON t.user_id = u.id
+            WHERE DATE(t.due_date) = %s
+              AND t.reminder_sent = 0
+            """,
+            (tomorrow,)
+        )
+
+        tasks = cursor.fetchall()
+
+        sent_count = 0
+        failed_count = 0
+
+        for task in tasks:
+            success = send_task_reminder(
+                task["email"],
+                task["title"],
+                task["description"],
+                task["due_date"],
+                task["priority"]
+            )
+
+            if success:
+                cursor.execute(
+                    """
+                    UPDATE tasks
+                    SET reminder_sent = 1
+                    WHERE id = %s
+                    """,
+                    (task["id"],)
+                )
+                sent_count += 1
+            else:
+                failed_count += 1
+
+        connection.commit()
+
+        return {
+            "message": "Reminder process completed",
+            "total_tasks": len(tasks),
+            "emails_sent": sent_count,
+            "emails_failed": failed_count
+        }
+
+    except Exception as error:
+        if connection:
+            connection.rollback()
+
+        print("REMINDER ERROR:", str(error))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Reminder process failed"
+        )
+
+    finally:
         if cursor:
             cursor.close()
 
