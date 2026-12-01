@@ -15,7 +15,7 @@ def get_db_connection():
             "host": os.getenv("DB_HOST", "localhost"),
             "user": os.getenv("DB_USER", "root"),
             "password": os.getenv("DB_PASSWORD"),
-            "database": os.getenv("DB_NAME", "task_viewer_db"),
+            "database": os.getenv("DB_NAME", "YOUR DB NAME"),
             "port": int(os.getenv("DB_PORT", "4000"))
         }
 
