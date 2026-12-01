@@ -3,11 +3,11 @@ import mysql.connector
 
 try:
     db = mysql.connector.connect(
-        host="127.0.0.1",
-        port=3306,
+        host="***.*.*.*",
+        port=****,
         user="root",
-        password="6398",
-        database="task_viewer_db"
+        password="****",
+        database="YOUR DB NAME"
     )
 
     if db.is_connected():
