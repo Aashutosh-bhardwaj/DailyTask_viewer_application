@@ -1,3 +1,9 @@
+## 📱 Download Task Viewer
+
+[![Download APK](https://img.shields.io/badge/Download-APK-green?style=for-the-badge&logo=android)](https://github.com/Aashutosh-bhardwaj/DailyTask_viewer_application/releases/latest/download/app-release.apk)
+
+
+
 # TaskViewer – Task Management Application
 
 TaskViewer is a task management application developed using **Flutter, Dart, FastAPI, and MySQL**. It helps users create and manage their daily tasks in an organized way.
