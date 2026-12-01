@@ -1,0 +1,21 @@
+
+name: Daily Task Reminders
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send due date reminders
+        env:
+          REMINDER_SECRET: ${{ secrets.REMINDER_SECRET }}
+        run: |
+          curl --fail-with-body --show-error --silent \
+            --request POST \
+            --url "https://task-viewer-api.onrender.com/send-due-reminders" \
+            --header "x-reminder-secret: $REMINDER_SECRET"
