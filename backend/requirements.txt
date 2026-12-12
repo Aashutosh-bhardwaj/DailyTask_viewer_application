@@ -8,4 +8,4 @@ python-jose[cryptography]
 pwdlib[argon2]
 email-validator
 requests
-
+firebase-admin==7.8.0
