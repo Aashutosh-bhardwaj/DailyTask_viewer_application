@@ -6,10 +6,87 @@ class ApiService {
   static const String baseUrl =
       "https://task-viewer-api.onrender.com";
 
+  // FORGOT PASSWORD API
+  static Future<String> forgotPassword({
+    required String email,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/forgot-password"),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "email": email.trim(),
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+
+    if (response.statusCode == 200) {
+      return data["message"];
+    }
+
+    throw Exception(data["detail"] ?? "OTP request failed");
+  }
+
+  // VERIFY OTP API
+  static Future<String> verifyResetOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/verify-reset-otp"),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "email": email.trim(),
+        "otp": otp.trim(),
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+
+    if (response.statusCode == 200) {
+      return data["reset_token"];
+    }
+
+    throw Exception(data["detail"] ?? "OTP verification failed");
+  }
+
+  // RESET PASSWORD API
+  static Future<String> resetPassword({
+    required String resetToken,
+    required String newPassword,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/reset-password"),
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": "Bearer $resetToken",
+      },
+      body: jsonEncode({
+        "new_password": newPassword,
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+
+    if (response.statusCode == 200) {
+      return data["message"];
+    }
+
+    throw Exception(data["detail"] ?? "Password reset failed");
+  }
+
   // SIGNUP API
   static Future<Map<String, dynamic>> signup(
-      String email, String password) async {
-
+      String email,
+      String password,
+      ) async {
     final response = await http.post(
       Uri.parse("$baseUrl/signup"),
       headers: {
@@ -33,7 +110,9 @@ class ApiService {
 
   // LOGIN API
   static Future<Map<String, dynamic>> login(
-      String email, String password) async {
+      String email,
+      String password,
+      ) async {
     try {
       final response = await http.post(
         Uri.parse("$baseUrl/login"),
@@ -60,7 +139,41 @@ class ApiService {
     }
   }
 
-  // ADD TASK API - SAVE TASK IN MYSQL
+  // REGISTER FCM DEVICE TOKEN
+  static Future<void> registerDevice({
+    required String token,
+    required String fcmToken,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse("$baseUrl/register-device"),
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Authorization": "Bearer $token",
+        },
+        body: jsonEncode({
+          "fcm_token": fcmToken,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200) {
+        print("FCM DEVICE REGISTERED SUCCESSFULLY");
+        return;
+      }
+
+      throw Exception(
+        data["detail"] ?? "Device registration failed",
+      );
+    } catch (e) {
+      print("FCM REGISTRATION ERROR: $e");
+      rethrow;
+    }
+  }
+
+  // ADD TASK API
   static Future<void> addTask({
     required String title,
     required String description,
@@ -99,9 +212,10 @@ class ApiService {
     }
   }
 
-  // GET TASKS API - FETCH TASKS FROM MYSQL
+  // GET TASKS API
   static Future<List<Map<String, dynamic>>> getTasks(
-      String token) async {
+      String token,
+      ) async {
     try {
       final response = await http.get(
         Uri.parse("$baseUrl/tasks"),

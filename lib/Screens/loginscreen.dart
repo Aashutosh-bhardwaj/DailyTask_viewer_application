@@ -1,9 +1,13 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:pharmafly/Screens/signup.dart';
+
+import 'forget_screen.dart';
+import 'forgot_password_screen.dart';
 
 import 'package:pharmafly/Screens/services/api_service.dart';
 import 'package:pharmafly/Screens/services/auth_storage.dart';
-import 'package:pharmafly/Screens/signup.dart';
 
 import 'homescreen.dart';
 import 'signupscreen.dart';
@@ -54,7 +58,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
       String token = result['access_token'];
 
+      // SAVE LOGIN TOKEN
       await AuthStorage.saveToken(token);
+
+      // REGISTER FCM DEVICE TOKEN
+      try {
+        String? fcmToken =
+        await FirebaseMessaging.instance.getToken();
+
+        if (fcmToken != null) {
+          await ApiService.registerDevice(
+            token: token,
+            fcmToken: fcmToken,
+          );
+
+          debugPrint("FCM TOKEN REGISTERED SUCCESSFULLY");
+        } else {
+          debugPrint("FCM TOKEN NOT AVAILABLE");
+        }
+      } catch (e) {
+        debugPrint("FCM DEVICE REGISTRATION ERROR: $e");
+      }
 
       if (!mounted) return;
 
@@ -71,6 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
           builder: (context) => HomeScreen(token: token),
         ),
       );
+
     } catch (e) {
       if (!mounted) return;
 
@@ -89,10 +114,18 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  // OPEN FORGOT PASSWORD SCREEN
+  Future<void> forgotPassword() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ForgotPasswordScreen(),
+      ),
+    );
+  }
+
   // OPEN SIGNUP SCREEN
   Future<void> openSignup() async {
-    debugPrint("SIGNUP BUTTON CLICKED");
-
     try {
       await Navigator.push(
         context,
@@ -118,11 +151,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(25),
-
           child: Column(
             children: [
               const Icon(
@@ -190,7 +221,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              const SizedBox(height: 30),
+              // FORGOT PASSWORD BUTTON
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: isLoading ? null : forgotPassword,
+                  child: const Text(
+                    "Forgot Password?",
+                    style: TextStyle(
+                      color: Colors.blue,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 15),
 
               // LOGIN BUTTON
               SizedBox(
@@ -226,7 +272,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Text("Don't have an account?"),
-
                   TextButton(
                     onPressed: isLoading ? null : openSignup,
                     child: const Text(
