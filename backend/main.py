@@ -6,6 +6,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone, date
 
 from dotenv import load_dotenv
+
 from fastapi import (
     FastAPI,
     Depends,
@@ -13,25 +14,96 @@ from fastapi import (
     BackgroundTasks,
     Header,
 )
+
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+from fastapi.security import (
+    HTTPBearer,
+    HTTPAuthorizationCredentials,
+)
+
 from pydantic import BaseModel, EmailStr, Field
+
 from pwdlib import PasswordHash
 from jose import jwt, JWTError
 
+import firebase_admin
+from firebase_admin import credentials, messaging
+
 from database import get_db_connection
+
 from email_service_api import (
     send_task_email,
     send_task_reminder,
     send_password_reset_otp,
 )
 
+
+# =========================================================
+# ENVIRONMENT
+# =========================================================
+
 load_dotenv()
+
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError("JWT_SECRET_KEY missing in environment variables")
+
+ALGORITHM = "HS256"
+
+password_hash = PasswordHash.recommended()
+
+security = HTTPBearer()
+
+
+# =========================================================
+# FIREBASE ADMIN INITIALIZATION
+# =========================================================
+
+FIREBASE_SERVICE_ACCOUNT_PATH = os.getenv(
+    "FIREBASE_SERVICE_ACCOUNT_PATH",
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "firebase-service-account.json",
+    ),
+)
+
+firebase_app = None
+
+try:
+    if firebase_admin._apps:
+        firebase_app = firebase_admin.get_app()
+    elif os.path.isfile(FIREBASE_SERVICE_ACCOUNT_PATH):
+        firebase_credentials = credentials.Certificate(
+            FIREBASE_SERVICE_ACCOUNT_PATH
+        )
+
+        firebase_app = firebase_admin.initialize_app(
+            firebase_credentials
+        )
+
+        print("Firebase Admin SDK initialized successfully")
+
+    else:
+        print(
+            "WARNING: Firebase service account file not found. "
+            "Push notifications are disabled."
+        )
+
+except Exception as error:
+    firebase_app = None
+    print("FIREBASE INITIALIZATION ERROR:", repr(error))
+
+
+# =========================================================
+# FASTAPI APPLICATION
+# =========================================================
 
 app = FastAPI(
     title="Task Viewer API",
-    description="Login, Signup, Task Management and Password Reset",
-    version="2.1.0",
+    description="Login, Signup, Task Management, Password Reset and Firebase Notifications",
+    version="2.2.0",
 )
 
 app.add_middleware(
@@ -42,19 +114,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-password_hash = PasswordHash.recommended()
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY")
-
-if not SECRET_KEY:
-    raise RuntimeError("JWT_SECRET_KEY missing in environment variables")
-
-ALGORITHM = "HS256"
-
-security = HTTPBearer()
-
-
-# -------------------- REQUEST MODELS --------------------
+# =========================================================
+# REQUEST MODELS
+# =========================================================
 
 class SignupRequest(BaseModel):
     email: EmailStr
@@ -90,9 +153,12 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
-# -------------------- TOKEN FUNCTIONS --------------------
+# =========================================================
+# TOKEN FUNCTIONS
+# =========================================================
 
 def create_access_token(user_id: int):
+
     expire = datetime.now(timezone.utc) + timedelta(hours=24)
 
     payload = {
@@ -108,6 +174,7 @@ def create_access_token(user_id: int):
 
 
 def create_password_reset_token(email: str):
+
     expire = datetime.now(timezone.utc) + timedelta(minutes=10)
 
     payload = {
@@ -123,10 +190,16 @@ def create_password_reset_token(email: str):
     )
 
 
+# =========================================================
+# AUTHENTICATION
+# =========================================================
+
 def get_current_user(
-        credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
+
     token = credentials.credentials
+
     connection = None
     cursor = None
 
@@ -137,7 +210,6 @@ def get_current_user(
             algorithms=[ALGORITHM],
         )
 
-        # Password-reset tokens must not be accepted as login tokens.
         if payload.get("purpose") == "password_reset":
             raise HTTPException(
                 status_code=401,
@@ -192,17 +264,30 @@ def get_current_user(
             connection.close()
 
 
-# -------------------- HOME --------------------
+# =========================================================
+# HOME
+# =========================================================
 
 @app.get("/")
 def home():
-    return {"message": "Task Viewer API is running"}
+
+    return {
+        "message": "Task Viewer API is running",
+        "firebase": (
+            "initialized"
+            if firebase_app is not None
+            else "not initialized"
+        ),
+    }
 
 
-# -------------------- DATABASE TEST --------------------
+# =========================================================
+# DATABASE TEST
+# =========================================================
 
 @app.get("/test-db")
 def test_database():
+
     connection = None
     cursor = None
 
@@ -211,6 +296,7 @@ def test_database():
         cursor = connection.cursor()
 
         cursor.execute("SELECT DATABASE()")
+
         result = cursor.fetchone()
 
         return {
@@ -219,7 +305,9 @@ def test_database():
         }
 
     except Exception as error:
+
         print("DATABASE TEST ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Database connection failed",
@@ -233,15 +321,19 @@ def test_database():
             connection.close()
 
 
-# -------------------- SIGNUP --------------------
+# =========================================================
+# SIGNUP
+# =========================================================
 
 @app.post("/signup")
 def signup(user: SignupRequest):
+
     connection = None
     cursor = None
 
     try:
         email = str(user.email).strip().lower()
+
         hashed_password = password_hash.hash(user.password)
 
         connection = get_db_connection()
@@ -253,6 +345,7 @@ def signup(user: SignupRequest):
         )
 
         if cursor.fetchone():
+
             raise HTTPException(
                 status_code=409,
                 detail="Email already registered",
@@ -277,10 +370,12 @@ def signup(user: SignupRequest):
         raise
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("SIGNUP ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Signup failed. Check backend logs.",
@@ -294,10 +389,13 @@ def signup(user: SignupRequest):
             connection.close()
 
 
-# -------------------- LOGIN --------------------
+# =========================================================
+# LOGIN
+# =========================================================
 
 @app.post("/login")
 def login(user: LoginRequest):
+
     connection = None
     cursor = None
 
@@ -319,15 +417,17 @@ def login(user: LoginRequest):
         existing_user = cursor.fetchone()
 
         if not existing_user:
+
             raise HTTPException(
                 status_code=401,
                 detail="Invalid email or password",
             )
 
         if not password_hash.verify(
-                user.password,
-                existing_user["password_hash"],
+            user.password,
+            existing_user["password_hash"],
         ):
+
             raise HTTPException(
                 status_code=401,
                 detail="Invalid email or password",
@@ -347,7 +447,9 @@ def login(user: LoginRequest):
         raise
 
     except Exception as error:
+
         print("LOGIN ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Login failed. Check backend logs.",
@@ -361,13 +463,16 @@ def login(user: LoginRequest):
             connection.close()
 
 
-# -------------------- FORGOT PASSWORD: SEND OTP --------------------
+# =========================================================
+# FORGOT PASSWORD - SEND OTP
+# =========================================================
 
 @app.post("/forgot-password")
 def forgot_password(
-        request: ForgotPasswordRequest,
-        background_tasks: BackgroundTasks,
+    request: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
 ):
+
     connection = None
     cursor = None
 
@@ -384,10 +489,13 @@ def forgot_password(
 
         user = cursor.fetchone()
 
-        # Same response whether the account exists or not.
         if not user:
+
             return {
-                "message": "If this email is registered, an OTP will be sent."
+                "message": (
+                    "If this email is registered, "
+                    "an OTP will be sent."
+                )
             }
 
         otp = str(secrets.randbelow(900000) + 100000)
@@ -397,8 +505,8 @@ def forgot_password(
         ).hexdigest()
 
         expires_at = (
-                datetime.now(timezone.utc).replace(tzinfo=None)
-                + timedelta(minutes=10)
+            datetime.now(timezone.utc).replace(tzinfo=None)
+            + timedelta(minutes=10)
         )
 
         cursor.execute(
@@ -424,14 +532,22 @@ def forgot_password(
         )
 
         return {
-            "message": "If this email is registered, an OTP will be sent."
+            "message": (
+                "If this email is registered, "
+                "an OTP will be sent."
+            )
         }
 
+    except HTTPException:
+        raise
+
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("FORGOT PASSWORD ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Unable to process password reset request",
@@ -445,10 +561,13 @@ def forgot_password(
             connection.close()
 
 
-# -------------------- VERIFY RESET OTP --------------------
+# =========================================================
+# VERIFY RESET OTP
+# =========================================================
 
 @app.post("/verify-reset-otp")
 def verify_reset_otp(request: VerifyResetOtpRequest):
+
     connection = None
     cursor = None
 
@@ -470,18 +589,21 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
         record = cursor.fetchone()
 
         if not record:
+
             raise HTTPException(
                 status_code=400,
                 detail="Invalid or expired OTP",
             )
 
         if record["verified_at"] is not None:
+
             raise HTTPException(
                 status_code=400,
                 detail="OTP has already been used",
             )
 
         if record["attempts"] >= 5:
+
             raise HTTPException(
                 status_code=429,
                 detail="Too many incorrect attempts. Request a new OTP.",
@@ -490,6 +612,7 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
         now = datetime.now(timezone.utc).replace(tzinfo=None)
 
         if record["expires_at"] <= now:
+
             raise HTTPException(
                 status_code=400,
                 detail="OTP has expired. Request a new OTP.",
@@ -500,9 +623,10 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
         ).hexdigest()
 
         if not secrets.compare_digest(
-                submitted_hash,
-                record["otp_hash"],
+            submitted_hash,
+            record["otp_hash"],
         ):
+
             cursor.execute(
                 """
                 UPDATE password_reset_otps
@@ -541,10 +665,12 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
         raise
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("OTP VERIFICATION ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="OTP verification failed",
@@ -558,13 +684,16 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
             connection.close()
 
 
-# -------------------- RESET PASSWORD --------------------
+# =========================================================
+# RESET PASSWORD
+# =========================================================
 
 @app.post("/reset-password")
 def reset_password(
-        request: ResetPasswordRequest,
-        credentials: HTTPAuthorizationCredentials = Depends(security),
+    request: ResetPasswordRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
+
     connection = None
     cursor = None
 
@@ -578,6 +707,7 @@ def reset_password(
         )
 
         if payload.get("purpose") != "password_reset":
+
             raise HTTPException(
                 status_code=401,
                 detail="Invalid password reset token",
@@ -586,6 +716,7 @@ def reset_password(
         email = payload.get("sub")
 
         if not email:
+
             raise HTTPException(
                 status_code=401,
                 detail="Invalid password reset token",
@@ -608,6 +739,7 @@ def reset_password(
         record = cursor.fetchone()
 
         if not record or record["verified_at"] is None:
+
             raise HTTPException(
                 status_code=400,
                 detail="Please verify your OTP first",
@@ -616,6 +748,7 @@ def reset_password(
         now = datetime.now(timezone.utc).replace(tzinfo=None)
 
         if record["expires_at"] <= now:
+
             raise HTTPException(
                 status_code=400,
                 detail="Password reset session expired. Request a new OTP.",
@@ -635,12 +768,12 @@ def reset_password(
         )
 
         if cursor.rowcount == 0:
+
             raise HTTPException(
                 status_code=404,
                 detail="User account not found",
             )
 
-        # Delete OTP record so the reset token cannot be reused.
         cursor.execute(
             """
             DELETE FROM password_reset_otps
@@ -652,10 +785,14 @@ def reset_password(
         connection.commit()
 
         return {
-            "message": "Password reset successfully. Please login with your new password."
+            "message": (
+                "Password reset successfully. "
+                "Please login with your new password."
+            )
         }
 
     except JWTError:
+
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired password reset token",
@@ -665,10 +802,12 @@ def reset_password(
         raise
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("RESET PASSWORD ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Password reset failed",
@@ -682,13 +821,16 @@ def reset_password(
             connection.close()
 
 
-# -------------------- REGISTER FCM DEVICE --------------------
+# =========================================================
+# REGISTER FCM DEVICE
+# =========================================================
 
 @app.post("/register-device")
 def register_device(
-        device: DeviceTokenRequest,
-        current_user: dict = Depends(get_current_user),
+    device: DeviceTokenRequest,
+    current_user: dict = Depends(get_current_user),
 ):
+
     connection = None
     cursor = None
 
@@ -696,6 +838,7 @@ def register_device(
         fcm_token = device.fcm_token.strip()
 
         if not fcm_token:
+
             raise HTTPException(
                 status_code=400,
                 detail="FCM token cannot be empty",
@@ -725,10 +868,12 @@ def register_device(
         raise
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("DEVICE REGISTRATION ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Device registration failed",
@@ -742,14 +887,164 @@ def register_device(
             connection.close()
 
 
-# -------------------- ADD TASK --------------------
+# =========================================================
+# FIREBASE PUSH NOTIFICATION FUNCTION
+# =========================================================
+
+def send_task_push_notification(
+    user_id: int,
+    title: str,
+    description: str,
+    task_id: int,
+):
+
+    if firebase_app is None:
+
+        print(
+            "PUSH NOTIFICATION SKIPPED: "
+            "Firebase Admin SDK is not initialized."
+        )
+
+        return
+
+    connection = None
+    cursor = None
+
+    try:
+        connection = get_db_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            SELECT fcm_token
+            FROM user_devices
+            WHERE user_id = %s
+            """,
+            (user_id,),
+        )
+
+        device_records = cursor.fetchall()
+
+        if not device_records:
+
+            print(
+                f"No registered FCM devices for user_id={user_id}"
+            )
+
+            return
+
+        tokens = list(
+            dict.fromkeys(
+                record["fcm_token"]
+                for record in device_records
+                if record.get("fcm_token")
+            )
+        )
+
+        if not tokens:
+
+            print(
+                f"No valid FCM tokens for user_id={user_id}"
+            )
+
+            return
+
+        notification_body = (
+            description.strip()
+            if description and description.strip()
+            else "Your new task has been added successfully."
+        )
+
+        notification_body = notification_body[:200]
+
+        success_count = 0
+        failure_count = 0
+
+        # Firebase multicast supports up to 500 tokens per message.
+        for start_index in range(0, len(tokens), 500):
+
+            token_batch = tokens[start_index:start_index + 500]
+
+            message = messaging.MulticastMessage(
+                notification=messaging.Notification(
+                    title=f"New Task: {title}",
+                    body=notification_body,
+                ),
+
+                data={
+                    "type": "new_task",
+                    "taskId": str(task_id),
+                    "title": str(title),
+                    "priority": "default",
+                },
+
+                android=messaging.AndroidConfig(
+                    priority="high",
+                    notification=messaging.AndroidNotification(
+                        channel_id="task_viewer_channel",
+                        sound="default",
+                    ),
+                ),
+
+                tokens=token_batch,
+            )
+
+            response = messaging.send_each_for_multicast(
+                message,
+                app=firebase_app,
+            )
+
+            success_count += response.success_count
+            failure_count += response.failure_count
+
+            for index, send_response in enumerate(
+                response.responses
+            ):
+
+                if not send_response.success:
+
+                    print(
+                        "FCM SEND ERROR:",
+                        repr(send_response.exception),
+                    )
+
+        print(
+            "TASK PUSH RESULT:",
+            {
+                "user_id": user_id,
+                "task_id": task_id,
+                "total_devices": len(tokens),
+                "success": success_count,
+                "failed": failure_count,
+            },
+        )
+
+    except Exception as error:
+
+        print(
+            "TASK PUSH NOTIFICATION ERROR:",
+            repr(error),
+        )
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
+
+
+# =========================================================
+# ADD TASK + EMAIL + PHONE PUSH NOTIFICATION
+# =========================================================
 
 @app.post("/tasks")
 def add_task(
-        task: TaskCreate,
-        background_tasks: BackgroundTasks,
-        current_user: dict = Depends(get_current_user),
+    task: TaskCreate,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user),
 ):
+
     connection = None
     cursor = None
 
@@ -758,12 +1053,14 @@ def add_task(
         clean_description = task.description.strip()
 
         if not clean_title:
+
             raise HTTPException(
                 status_code=400,
                 detail="Task title cannot be empty",
             )
 
         if task.priority not in ["Low", "Medium", "High"]:
+
             raise HTTPException(
                 status_code=400,
                 detail="Invalid priority",
@@ -791,6 +1088,7 @@ def add_task(
 
         task_id = cursor.lastrowid
 
+        # Email notification
         background_tasks.add_task(
             send_task_email,
             current_user["email"],
@@ -800,8 +1098,20 @@ def add_task(
             task.priority,
         )
 
+        # Phone push notification through Firebase
+        background_tasks.add_task(
+            send_task_push_notification,
+            current_user["id"],
+            clean_title,
+            clean_description,
+            task_id,
+        )
+
         return {
-            "message": "Task saved successfully. Email notification queued.",
+            "message": (
+                "Task saved successfully. "
+                "Email and push notifications queued."
+            ),
             "task_id": task_id,
             "title": clean_title,
             "user_id": current_user["id"],
@@ -811,10 +1121,12 @@ def add_task(
         raise
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("ADD TASK ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Task could not be saved",
@@ -828,12 +1140,15 @@ def add_task(
             connection.close()
 
 
-# -------------------- GET TASKS --------------------
+# =========================================================
+# GET TASKS
+# =========================================================
 
 @app.get("/tasks")
 def get_tasks(
-        current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
+
     connection = None
     cursor = None
 
@@ -861,13 +1176,16 @@ def get_tasks(
         tasks = cursor.fetchall()
 
         for task in tasks:
+
             task["due_date"] = str(task["due_date"])
             task["created_at"] = str(task["created_at"])
 
         return tasks
 
     except Exception as error:
+
         print("GET TASKS ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Could not fetch tasks",
@@ -881,24 +1199,29 @@ def get_tasks(
             connection.close()
 
 
-# -------------------- SEND DUE DATE REMINDERS --------------------
+# =========================================================
+# SEND DUE DATE REMINDERS
+# =========================================================
 
 @app.post("/send-due-reminders")
 def send_due_reminders(
-        x_reminder_secret: str = Header(...),
+    x_reminder_secret: str = Header(...),
 ):
+
     reminder_secret = os.getenv("REMINDER_SECRET")
 
     if not reminder_secret:
+
         raise HTTPException(
             status_code=500,
             detail="Reminder secret is not configured",
         )
 
     if not secrets.compare_digest(
-            x_reminder_secret,
-            reminder_secret,
+        x_reminder_secret,
+        reminder_secret,
     ):
+
         raise HTTPException(
             status_code=403,
             detail="Invalid reminder secret",
@@ -936,6 +1259,7 @@ def send_due_reminders(
         failed_count = 0
 
         for task in tasks:
+
             success = send_task_reminder(
                 task["email"],
                 task["title"],
@@ -945,6 +1269,7 @@ def send_due_reminders(
             )
 
             if success:
+
                 cursor.execute(
                     """
                     UPDATE tasks
@@ -953,7 +1278,9 @@ def send_due_reminders(
                     """,
                     (task["id"],),
                 )
+
                 sent_count += 1
+
             else:
                 failed_count += 1
 
@@ -967,10 +1294,12 @@ def send_due_reminders(
         }
 
     except Exception as error:
+
         if connection:
             connection.rollback()
 
         print("REMINDER ERROR:", repr(error))
+
         raise HTTPException(
             status_code=500,
             detail="Reminder process failed",
