@@ -54,7 +54,7 @@ ALGORITHM = "HS256"
 security = HTTPBearer()
 
 
-
+# -------------------- REQUEST MODELS --------------------
 
 class SignupRequest(BaseModel):
     email: EmailStr
@@ -90,6 +90,7 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+# -------------------- TOKEN FUNCTIONS --------------------
 
 def create_access_token(user_id: int):
     expire = datetime.now(timezone.utc) + timedelta(hours=24)
@@ -136,7 +137,7 @@ def get_current_user(
             algorithms=[ALGORITHM],
         )
 
-        
+        # Password-reset tokens must not be accepted as login tokens.
         if payload.get("purpose") == "password_reset":
             raise HTTPException(
                 status_code=401,
@@ -191,14 +192,14 @@ def get_current_user(
             connection.close()
 
 
-
+# -------------------- HOME --------------------
 
 @app.get("/")
 def home():
     return {"message": "Task Viewer API is running"}
 
 
-
+# -------------------- DATABASE TEST --------------------
 
 @app.get("/test-db")
 def test_database():
@@ -232,7 +233,7 @@ def test_database():
             connection.close()
 
 
-
+# -------------------- SIGNUP --------------------
 
 @app.post("/signup")
 def signup(user: SignupRequest):
@@ -293,7 +294,7 @@ def signup(user: SignupRequest):
             connection.close()
 
 
-
+# -------------------- LOGIN --------------------
 
 @app.post("/login")
 def login(user: LoginRequest):
@@ -360,7 +361,7 @@ def login(user: LoginRequest):
             connection.close()
 
 
-
+# -------------------- FORGOT PASSWORD: SEND OTP --------------------
 
 @app.post("/forgot-password")
 def forgot_password(
@@ -383,7 +384,7 @@ def forgot_password(
 
         user = cursor.fetchone()
 
-        .
+        # Same response whether the account exists or not.
         if not user:
             return {
                 "message": "If this email is registered, an OTP will be sent."
@@ -444,6 +445,7 @@ def forgot_password(
             connection.close()
 
 
+# -------------------- VERIFY RESET OTP --------------------
 
 @app.post("/verify-reset-otp")
 def verify_reset_otp(request: VerifyResetOtpRequest):
@@ -556,7 +558,7 @@ def verify_reset_otp(request: VerifyResetOtpRequest):
             connection.close()
 
 
-
+# -------------------- RESET PASSWORD --------------------
 
 @app.post("/reset-password")
 def reset_password(
@@ -638,7 +640,7 @@ def reset_password(
                 detail="User account not found",
             )
 
-        
+        # Delete OTP record so the reset token cannot be reused.
         cursor.execute(
             """
             DELETE FROM password_reset_otps
@@ -740,7 +742,7 @@ def register_device(
             connection.close()
 
 
-
+# -------------------- ADD TASK --------------------
 
 @app.post("/tasks")
 def add_task(
