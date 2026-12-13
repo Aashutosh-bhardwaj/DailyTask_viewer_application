@@ -887,9 +887,6 @@ def register_device(
             connection.close()
 
 
-# =========================================================
-# FIREBASE PUSH NOTIFICATION FUNCTION
-# =========================================================
 
 def send_task_push_notification(
     user_id: int,
@@ -1034,9 +1031,6 @@ def send_task_push_notification(
             connection.close()
 
 
-# =========================================================
-# ADD TASK + EMAIL + PHONE PUSH NOTIFICATION
-# =========================================================
 
 @app.post("/tasks")
 def add_task(
@@ -1100,12 +1094,12 @@ def add_task(
 
         # Phone push notification through Firebase
         background_tasks.add_task(
-            send_task_push_notification,
-            current_user["id"],
-            clean_title,
-            clean_description,
-            task_id,
-        )
+                   send_task_push_notification,
+                   current_user["id"],
+                   clean_title,
+                   clean_description,
+                   task_id,
+               )
 
         return {
             "message": (
@@ -1140,9 +1134,7 @@ def add_task(
             connection.close()
 
 
-# =========================================================
-# GET TASKS
-# =========================================================
+
 
 @app.get("/tasks")
 def get_tasks(
@@ -1199,9 +1191,7 @@ def get_tasks(
             connection.close()
 
 
-# =========================================================
-# SEND DUE DATE REMINDERS
-# =========================================================
+
 
 @app.post("/send-due-reminders")
 def send_due_reminders(
